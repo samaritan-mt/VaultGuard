@@ -22,7 +22,7 @@ VaultGuard is a native macOS application and Finder extension designed to secure
 4. Open **System Settings > Extensions > Finder Extensions** and enable the VaultGuard Finder extension.
 5. In Finder, right-click any folder inside your Home directory and select **Lock with VaultGuard 🔒**.
 
-(Tested only on macOS Tahoe 26.3)
+(Tested on macOS Tahoe 26.3 and MacOS Golden Gate 27.0 & 27.0.1)
 ## License
 
 This project is licensed under a custom Non-Commercial License. It is strictly **free for personal use only**. Any commercial, enterprise, or business usage of this software is completely prohibited. See the [LICENSE](LICENSE) file for the full license text.
