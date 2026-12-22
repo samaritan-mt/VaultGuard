@@ -2,6 +2,8 @@
 
 VaultGuard is a native macOS application and Finder extension designed to securely lock and encrypt folders and files directly from the macOS Finder context menu.
 
+[Usage guide](docs/usage.md)
+
 ## Features
 
 - **Finder Integration**: Right-click any folder or file to instantly lock it using VaultGuard.
