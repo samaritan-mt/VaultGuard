@@ -18,6 +18,8 @@ VaultGuard is a native macOS application and Finder extension designed to secure
 
 ## Installation
 
+For detailed instructions to build, install, test, and uninstall from source, see the [build guide](docs/build.md).
+
 1. Build the app using Xcode or the provided `Makefile`.
 2. Move `VaultGuard.app` into your `/Applications` directory.
 3. Launch VaultGuard. Providing **Full Disk Access** inside macOS System Settings is recommended for seamless operation outside standard directories.
