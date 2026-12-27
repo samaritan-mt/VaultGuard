@@ -10,68 +10,93 @@ private let log = OSLog(subsystem: "com.vaultguard", category: "SecureDelete")
  * On SSD (all modern Macs), TRIM and wear-levelling mean the SSD controller
  * decides when/where to physically erase blocks. Overwrite passes may write to
  * different physical blocks. This is a known limitation documented to the user.
- * The APFS Volume engine avoids this entirely by moving data.
  */
 enum SecureDelete {
 
     enum DeleteError: Error, LocalizedError {
-        case enumerationFailed(Error)
         case removalFailed(Error)
 
         var errorDescription: String? {
             switch self {
-            case .enumerationFailed(let e): return "Could not enumerate folder: \(e.localizedDescription)"
             case .removalFailed(let e): return "Could not remove item: \(e.localizedDescription)"
             }
         }
     }
 
-    private static let fm = FileManager.default
-
     /**
-     * Overwrites all regular files in a target URL with random bytes, then removes the directory tree.
+     * Overwrites and removes every item of a directory tree, one at a time. A name goes before its
+     * contents are overwritten, so an interruption never leaves a garbled file behind. Carries on past an item it cannot remove and reports
+     * the first such failure. Never follows symlinks.
      * Note: APFS snapshots on this volume may retain the original plaintext data.
-     *
-     * @param url The directory URL to securely delete.
-     * @returns A Result indicating success or failure of the deletion process.
      */
     @discardableResult
     static func deleteDirectory(at url: URL) -> Result<Void, DeleteError> {
+        var firstError: Error?
         do {
-            var fileURLs: [URL] = []
-            collectFiles(from: url, into: &fileURLs)
-
-            for fileURL in fileURLs {
-                overwriteFile(at: fileURL)
+            try FileTree.walk(url.path, onError: { firstError = firstError ?? $0 }) { item in
+                switch item.phase {
+                case .enterDirectory:
+                    FileTree.setImmutable(false, item.path)
+                    _ = chmod(item.path, item.info.st_mode & 0o7777 | 0o700)
+                case .leaveDirectory:
+                    if rmdir(item.path) != 0 { firstError = firstError ?? FileTree.posixError(item.path) }
+                case .entry:
+                    // Another name for the same file may live outside the folder: only this name may go.
+                    let isOnlyName = item.isRegular && item.info.st_nlink == 1
+                    if isOnlyName || !item.isRegular { FileTree.setImmutable(false, item.path) }
+                    if isOnlyName { _ = chmod(item.path, item.info.st_mode & 0o7777 | 0o600) }
+                    let handle = isOnlyName ? openForOverwriting(item.path) : nil
+                    if unlink(item.path) != 0 {
+                        firstError = firstError ?? FileTree.posixError(item.path)
+                    } else if let handle {
+                        overwrite(handle)
+                    }
+                }
             }
-
-            try fm.removeItem(at: url)
-
-            os_log(.info, log: log, "Secure delete completed for: %{private}@", url.lastPathComponent)
-            return .success(())
-
         } catch {
-            os_log(.error, log: log, "Secure delete failed: %{public}@", error.localizedDescription)
+            firstError = firstError ?? error
+        }
+
+        // When the disk itself disappears everything looks deleted.
+        if FileTree.info(url.deletingLastPathComponent().path) == nil {
+            firstError = firstError ?? FileTree.posixError(url.path, code: ENODEV)
+        }
+
+        if let error = firstError {
+            os_log(.error, log: log, "Secure delete failed: %{private}@", error.localizedDescription)
             return .failure(.removalFailed(error))
         }
+        os_log(.info, log: log, "Secure delete completed for: %{private}@", url.lastPathComponent)
+        return .success(())
     }
 
     /**
      * Single-pass random overwrite using NIST SP 800-88 guidance for SSDs.
      * Does not guarantee physical erasure on SSD but raises the forensic bar.
-     * Falls back to zero-fill if hardware RNG fails.
-     *
-     * @param url The file URL to overwrite with random bytes.
+     * Leaves symlinks and files with more than one hard link alone.
      */
     static func overwriteFile(at url: URL) {
-        guard let attrs = try? fm.attributesOfItem(atPath: url.path),
-              let size = attrs[.size] as? Int, size > 0 else { return }
+        if let handle = openForOverwriting(url.path) { overwrite(handle) }
+    }
 
-        guard let handle = try? FileHandle(forWritingTo: url) else {
-            os_log(.error, log: log, "overwriteFile: could not open handle for writing")
-            return
+    /// nil for anything but a regular file with a single name.
+    private static func openForOverwriting(_ path: String) -> FileHandle? {
+        let fd = open(path, O_WRONLY | O_NOFOLLOW | O_NONBLOCK)
+        guard fd >= 0 else {
+            os_log(.error, log: log, "overwriteFile: could not open file for writing")
+            return nil
         }
-        defer { try? handle.close() }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1 else { return nil }
+        return handle
+    }
+
+    private static func overwrite(_ handle: FileHandle) {
+        var info = stat()
+        guard fstat(handle.fileDescriptor, &info) == 0 else { return }
+        let size = Int(info.st_size)
+        guard size > 0 else { return }
 
         let chunkSize = min(size, 1024 * 1024)
         var randomBuf = [UInt8](repeating: 0, count: chunkSize)
@@ -85,7 +110,7 @@ enum SecureDelete {
         while written < size {
             let toWrite = min(chunkSize, size - written)
             do {
-                try handle.write(contentsOf: Data(randomBuf[0..<toWrite]))
+                try handle.write(contentsOf: randomBuf[0..<toWrite])
             } catch {
                 os_log(.error, log: log, "overwriteFile: write failed at offset %d: %{public}@",
                        written, error.localizedDescription)
@@ -94,28 +119,5 @@ enum SecureDelete {
             written += toWrite
         }
         try? handle.synchronize()
-
-        memset_s(&randomBuf, randomBuf.count, 0, randomBuf.count)
-    }
-
-    /**
-     * Recursively traverses a directory and collects all regular files.
-     *
-     * @param dir The starting directory URL.
-     * @param result An inout array of URLs to append discovered files into.
-     */
-    private static func collectFiles(from dir: URL, into result: inout [URL]) {
-        guard let contents = try? fm.contentsOfDirectory(
-            at: dir, includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey]
-        ) else { return }
-
-        for url in contents {
-            let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isDirectoryKey])
-            if values?.isDirectory == true {
-                collectFiles(from: url, into: &result)
-            } else if values?.isRegularFile == true {
-                result.append(url)
-            }
-        }
     }
 }

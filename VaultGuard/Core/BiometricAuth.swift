@@ -3,7 +3,7 @@ import os.log
 
 private let log = OSLog(subsystem: "com.vaultguard", category: "BiometricAuth")
 
-/// Pure Touch ID gate — no password fallback, no context reuse.
+/// Touch ID or the Mac login password, with a fresh context for every request.
 enum BiometricAuth {
 
     enum AuthError: Error, LocalizedError {
@@ -15,9 +15,9 @@ enum BiometricAuth {
 
         var errorDescription: String? {
             switch self {
-            case .biometryNotAvailable: return "Touch ID is not available on this device."
+            case .biometryNotAvailable: return "Neither Touch ID nor a Mac login password is available to confirm it is you."
             case .biometryLockout:
-                return "Touch ID is locked. Please re-authenticate in System Settings."
+                return "Touch ID is locked after too many attempts. Use your Mac password instead."
             case .userCancel: return "Authentication was cancelled."
             case .systemCancel: return "Authentication was cancelled by the system."
             case .failed(let e): return e.localizedDescription
@@ -30,37 +30,33 @@ enum BiometricAuth {
     static func isAvailable() -> Bool {
         let ctx = LAContext()
         var error: NSError?
-        return ctx.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
+        return ctx.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error)
     }
 
     // MARK: - Authenticate
 
-    /// Creates a fresh LAContext and evaluates Touch ID — NO password fallback.
+    /// Creates a fresh LAContext and asks for Touch ID or the Mac password.
     /// Calls `completion` on the main queue.
     static func authenticate(
         reason: String,
         completion: @escaping (Result<LAContext, AuthError>) -> Void
     ) {
         let context = LAContext()
-        context.localizedFallbackTitle = ""   // hide "Enter Password"
         context.localizedCancelTitle = "Cancel"
 
-        // Biometrics only — no device password fallback
         context.evaluatePolicy(
-            .deviceOwnerAuthenticationWithBiometrics,
+            .deviceOwnerAuthentication,
             localizedReason: reason
         ) { success, rawError in
             DispatchQueue.main.async {
                 if success {
-                    os_log(.info, log: log, "Touch ID succeeded")
+                    os_log(.info, log: log, "Authentication succeeded")
                     completion(.success(context))
                     return
                 }
 
-                guard let nsErr = rawError as? NSError else {
-                    completion(.failure(.failed(rawError!)))
-                    return
-                }
+                let error = rawError ?? LAError(.authenticationFailed)
+                let nsErr = error as NSError
 
                 let mapped: AuthError
                 switch LAError.Code(rawValue: nsErr.code) {
@@ -71,11 +67,11 @@ enum BiometricAuth {
                     mapped = .userCancel
                 case .systemCancel:
                     mapped = .systemCancel
-                case .biometryNotAvailable, .biometryNotEnrolled:
+                case .biometryNotAvailable, .biometryNotEnrolled, .passcodeNotSet:
                     mapped = .biometryNotAvailable
                 default:
-                    mapped = .failed(rawError!)
-                    os_log(.error, log: log, "Touch ID failed: %{public}@", nsErr.localizedDescription)
+                    mapped = .failed(error)
+                    os_log(.error, log: log, "Authentication failed: %{public}@", nsErr.localizedDescription)
                 }
                 completion(.failure(mapped))
             }

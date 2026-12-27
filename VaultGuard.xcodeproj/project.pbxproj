@@ -18,19 +18,16 @@
 		AA0009 /* IPCService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0009 /* IPCService.swift */; };
 		AA0010 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FA0010 /* Assets.xcassets */; };
 		AA0011 /* FinderSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0011 /* FinderSync.swift */; };
-		AA0013 /* IPCClient.swift in Sources (Finder) */ = {isa = PBXBuildFile; fileRef = FA0043 /* IPCClient.swift */; };
-		AA0043 /* IPCClient.swift in Sources (App) */ = {isa = PBXBuildFile; fileRef = FA0043 /* IPCClient.swift */; };
-		AA0014 /* VaultRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0007 /* VaultRegistry.swift */; };
 		AA0020 /* VaultRegistryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0020 /* VaultRegistryTests.swift */; };
 		AA0021 /* KeychainHelperTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0021 /* KeychainHelperTests.swift */; };
-		AA0022 /* BiometricAuthTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0022 /* BiometricAuthTests.swift */; };
+		AA0022 /* IPCServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0022 /* IPCServiceTests.swift */; };
 		AA0023 /* VaultManagerIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0023 /* VaultManagerIntegrationTests.swift */; };
-		AA0024 /* EngineSelectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0024 /* EngineSelectionTests.swift */; };
+		AA0024 /* TestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0024 /* TestSupport.swift */; };
 		AA0025 /* SecureDeleteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0025 /* SecureDeleteTests.swift */; };
+		AA0027 /* VaultProgressWindowControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0027 /* VaultProgressWindowControllerTests.swift */; };
 		AA0030 /* VaultGuardFinder.appex in Embed Extensions */ = {isa = PBXBuildFile; fileRef = PROD002 /* VaultGuardFinder.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AA0031 /* FinderSync.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FA0050 /* FinderSync.framework */; };
 		AA0040 /* SparsebundleEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0040 /* SparsebundleEngine.swift */; };
-		AA0041 /* APFSVolumeEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0041 /* APFSVolumeEngine.swift */; };
 		AA0042 /* SecureDelete.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0042 /* SecureDelete.swift */; };
 		AA0050 /* VaultProgressWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0050B /* VaultProgressWindowController.swift */; };
 /* End PBXBuildFile section */
@@ -85,15 +82,14 @@
 		FA0016 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		FA0020 /* VaultRegistryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VaultRegistryTests.swift; sourceTree = "<group>"; };
 		FA0021 /* KeychainHelperTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainHelperTests.swift; sourceTree = "<group>"; };
-		FA0022 /* BiometricAuthTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BiometricAuthTests.swift; sourceTree = "<group>"; };
+		FA0022 /* IPCServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPCServiceTests.swift; sourceTree = "<group>"; };
 		FA0023 /* VaultManagerIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VaultManagerIntegrationTests.swift; sourceTree = "<group>"; };
-		FA0024 /* EngineSelectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineSelectionTests.swift; sourceTree = "<group>"; };
+		FA0024 /* TestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestSupport.swift; sourceTree = "<group>"; };
 		FA0025 /* SecureDeleteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecureDeleteTests.swift; sourceTree = "<group>"; };
+		FA0027 /* VaultProgressWindowControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VaultProgressWindowControllerTests.swift; sourceTree = "<group>"; };
 		FA0026 /* Info.plist (Tests) */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		FA0040 /* SparsebundleEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SparsebundleEngine.swift; sourceTree = "<group>"; };
-		FA0041 /* APFSVolumeEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APFSVolumeEngine.swift; sourceTree = "<group>"; };
 		FA0042 /* SecureDelete.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecureDelete.swift; sourceTree = "<group>"; };
-		FA0043 /* IPCClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPCClient.swift; sourceTree = "<group>"; };
 		FA0050 /* FinderSync.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = FinderSync.framework; path = System/Library/Frameworks/FinderSync.framework; sourceTree = SDKROOT; };
 		PROD001 /* VaultGuard.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = VaultGuard.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		PROD002 /* VaultGuardFinder.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = VaultGuardFinder.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -166,7 +162,6 @@
 			children = (
 				FA0004 /* VaultManager.swift */,
 				FA0040 /* SparsebundleEngine.swift */,
-				FA0041 /* APFSVolumeEngine.swift */,
 				FA0005 /* BiometricAuth.swift */,
 				FA0006 /* KeychainHelper.swift */,
 				FA0042 /* SecureDelete.swift */,
@@ -190,7 +185,6 @@
 			isa = PBXGroup;
 			children = (
 				FA0009 /* IPCService.swift */,
-				FA0043 /* IPCClient.swift */,
 			);
 			path = IPC;
 			sourceTree = "<group>";
@@ -216,10 +210,11 @@
 			children = (
 				FA0020 /* VaultRegistryTests.swift */,
 				FA0021 /* KeychainHelperTests.swift */,
-				FA0022 /* BiometricAuthTests.swift */,
+				FA0022 /* IPCServiceTests.swift */,
 				FA0023 /* VaultManagerIntegrationTests.swift */,
-				FA0024 /* EngineSelectionTests.swift */,
+				FA0024 /* TestSupport.swift */,
 				FA0025 /* SecureDeleteTests.swift */,
+				FA0027 /* VaultProgressWindowControllerTests.swift */,
 				FA0026 /* Info.plist (Tests) */,
 			);
 			path = VaultGuardTests;
@@ -375,9 +370,7 @@
 				AA0007 /* VaultRegistry.swift in Sources */,
 				AA0008 /* AutoLockDaemon.swift in Sources */,
 				AA0009 /* IPCService.swift in Sources */,
-				AA0043 /* IPCClient.swift in Sources (App) */,
 				AA0040 /* SparsebundleEngine.swift in Sources */,
-				AA0041 /* APFSVolumeEngine.swift in Sources */,
 				AA0042 /* SecureDelete.swift in Sources */,
 				AA0050 /* VaultProgressWindowController.swift in Sources */,
 			);
@@ -388,8 +381,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				AA0011 /* FinderSync.swift in Sources */,
-				AA0013 /* IPCClient.swift in Sources (Finder) */,
-				AA0014 /* VaultRegistry.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -399,10 +390,11 @@
 			files = (
 				AA0020 /* VaultRegistryTests.swift in Sources */,
 				AA0021 /* KeychainHelperTests.swift in Sources */,
-				AA0022 /* BiometricAuthTests.swift in Sources */,
+				AA0022 /* IPCServiceTests.swift in Sources */,
 				AA0023 /* VaultManagerIntegrationTests.swift in Sources */,
-				AA0024 /* EngineSelectionTests.swift in Sources */,
+				AA0024 /* TestSupport.swift in Sources */,
 				AA0025 /* SecureDeleteTests.swift in Sources */,
+				AA0027 /* VaultProgressWindowControllerTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -471,7 +463,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -502,7 +494,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
 				MTL_FAST_MATH = YES;
 				SDKROOT = macosx;
 				SWIFT_COMPILATION_MODE = wholemodule;
@@ -527,7 +519,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.vaultguard;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -551,7 +543,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.vaultguard;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -572,7 +564,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.vaultguard.finder;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -594,7 +586,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.vaultguard.finder;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -611,7 +603,7 @@
 				DEVELOPMENT_TEAM = FXAFP7D8Z4;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Tests/VaultGuardTests/Info.plist;
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.vaultguard.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.9;
@@ -627,7 +619,7 @@
 				DEVELOPMENT_TEAM = FXAFP7D8Z4;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Tests/VaultGuardTests/Info.plist;
-				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.vaultguard.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.9;

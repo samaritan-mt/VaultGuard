@@ -7,7 +7,7 @@ XBUILD  := DEVELOPER_DIR=$(XCODE) xcodebuild -project $(PROJECT) -scheme $(SCHEM
 
 # ── Main targets ──────────────────────────────────────────────────────────────
 
-.PHONY: build run test clean open logs ext dmg pkg
+.PHONY: build run test clean open logs ext pkg help _install
 
 ## build   — compile both app and Finder extension
 build:
@@ -16,7 +16,7 @@ build:
 
 ## test    — build and run all automated tests
 test:
-	$(XBUILD) test | grep -E "Test (Suite|Case)|passed|failed|skipped|error:"
+	$(XBUILD) test | grep -E "Test (Suite|Case)|passed|failed|skipped|error:"; exit $${PIPESTATUS[0]}
 
 ## clean   — kill processes, remove /Applications install, wipe derived data
 clean:
@@ -32,7 +32,7 @@ open:
 
 _install:
 	@BUILT=$$(DEVELOPER_DIR=$(XCODE) xcodebuild -project $(PROJECT) -scheme $(SCHEME) \
-	  -configuration $(CONFIG) -showBuildSettings 2>/dev/null | awk '/BUILT_PRODUCTS_DIR/{print $$3}' | head -1); \
+	  -configuration $(CONFIG) -showBuildSettings 2>/dev/null | sed -n 's/^ *BUILT_PRODUCTS_DIR = //p' | head -1); \
 	if [ ! -d "$$BUILT/VaultGuard.app" ]; then echo "ERROR: build product not found at $$BUILT/VaultGuard.app — did the build succeed?"; exit 1; fi; \
 	pkill -f VaultGuard 2>/dev/null; sleep 0.5; \
 	rm -rf /Applications/VaultGuard.app; \

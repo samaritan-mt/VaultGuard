@@ -2,8 +2,6 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>x</key>
-	<string></string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -23,7 +21,7 @@
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
 	<key>LSMinimumSystemVersion</key>
-	<string>14.0</string>
+	<string>13.0</string>
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
@@ -40,9 +38,18 @@
 	<string>VaultGuard needs access to lock and unlock folders in Documents.</string>
 	<key>NSDownloadsFolderUsageDescription</key>
 	<string>VaultGuard needs access to lock and unlock folders in Downloads.</string>
-	<key>com.apple.security.application-groups</key>
+	<key>CFBundleURLTypes</key>
 	<array>
-		<string>group.com.vaultguard.shared</string>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.vaultguard.request</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>vaultguard</string>
+			</array>
+		</dict>
 	</array>
 </dict>
 </plist>

@@ -1,33 +1,57 @@
 #!/bin/bash
-set -e
+# Builds VaultGuard.pkg for free download: universal, ad-hoc signed with hardened runtime, not notarized.
+set -euo pipefail
+cd "$(dirname "$0")"
+export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
+
+die() { echo "ERROR: $*" >&2; exit 1; }
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "${WORK:?}"' EXIT
 
 echo "Building VaultGuard (Release)..."
-xattr -rc .
-DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -project VaultGuard.xcodeproj -scheme VaultGuard -destination 'platform=macOS,arch=arm64' -configuration Release clean build -quiet
+xcodebuild -project VaultGuard.xcodeproj -scheme VaultGuard -configuration Release \
+    -destination 'generic/platform=macOS' -derivedDataPath "$WORK/dd" \
+    ARCHS="x86_64 arm64" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO -quiet build
 
-BUILT=$(DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -project VaultGuard.xcodeproj -scheme VaultGuard -configuration Release -showBuildSettings 2>/dev/null | awk '/BUILT_PRODUCTS_DIR/{print $3}' | head -1)
-APP="$BUILT/VaultGuard.app"
+APP="$WORK/dd/Build/Products/Release/VaultGuard.app"
+APPEX="$APP/Contents/PlugIns/VaultGuardFinder.appex"
+[ -d "$APP" ] && [ -d "$APPEX" ] || die "build product not found"
+VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
 
-if [ ! -d "$APP" ]; then
-    echo "ERROR: build product not found at $APP"
-    exit 1
-fi
+echo "Ad-hoc signing..."
+rm -f "$APP/Contents/embedded.provisionprofile" "$APPEX/Contents/embedded.provisionprofile"
+xattr -cr "$APP"
+# Inside out. The app gets no entitlements: restricted ones need an Apple-issued profile.
+codesign --force --sign - --options runtime --entitlements VaultGuardFinder/VaultGuardFinder.entitlements "$APPEX"
+codesign --force --sign - --options runtime "$APP"
 
-echo "Staging for PKG..."
-PKG_ROOT="/tmp/vg_pkg_root"
-PKG_SCRIPTS="/tmp/vg_pkg_scripts"
-rm -rf "$PKG_ROOT" "$PKG_SCRIPTS"
-mkdir -p "$PKG_ROOT" "$PKG_SCRIPTS"
+echo "Verifying..."
+codesign --verify --deep --strict "$APP" || die "codesign --verify failed"
+for bundle in "$APP" "$APPEX"; do
+    info="$(codesign -dv "$bundle" 2>&1)"
+    grep -qE 'flags=0x[0-9a-f]+\([^)]*runtime' <<<"$info" || die "hardened runtime missing: $bundle"
+    codesign -d --entitlements - --xml "$bundle" >"$WORK/entitlements.plist" 2>/dev/null \
+        || die "cannot read entitlements: $bundle"
+    for key in get-task-allow keychain-access-groups application-groups application-identifier com.apple.developer.; do
+        ! grep -qF "$key" "$WORK/entitlements.plist" || die "forbidden entitlement $key: $bundle"
+    done
+    binary="$bundle/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$bundle/Contents/Info.plist")"
+    # one arch per call: newer lipo rejects a list
+    lipo "$binary" -verify_arch x86_64 && lipo "$binary" -verify_arch arm64 || die "not universal: $binary"
+done
+# the extension was checked last, so entitlements.plist is still its own
+[ "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.app-sandbox' "$WORK/entitlements.plist" 2>/dev/null)" = true ] \
+    || die "extension is not sandboxed"
 
-# Stage the app
-cp -R "$APP" "$PKG_ROOT/"
+echo "Building PKG $VERSION..."
+mkdir "$WORK/root" "$WORK/scripts"
+ditto "$APP" "$WORK/root/VaultGuard.app"
 
-# Create postinstall script
-cat << 'EOF' > "$PKG_SCRIPTS/postinstall"
+cat >"$WORK/scripts/postinstall" <<'EOF'
 #!/bin/bash
 APP_PATH="/Applications/VaultGuard.app"
 APPEX_PATH="$APP_PATH/Contents/PlugIns/VaultGuardFinder.appex"
-IDENTIFIER="com.vaultguard.finder"
 
 # Determine the console user (not root)
 CONSOLE_USER=$(stat -f "%Su" /dev/console)
@@ -37,32 +61,32 @@ if [ "$CONSOLE_USER" = "root" ] || [ -z "$CONSOLE_USER" ]; then
     exit 0
 fi
 
-# 1. Ignore existing plugin versions if any
-sudo -u "$CONSOLE_USER" pluginkit -e ignore -i "$IDENTIFIER" 2>/dev/null || true
-
-# 2. Add and elect the new plugin
+# Register and enable the Finder extension
 sudo -u "$CONSOLE_USER" pluginkit -a "$APPEX_PATH"
-sudo -u "$CONSOLE_USER" pluginkit -e use -i "$IDENTIFIER"
+sudo -u "$CONSOLE_USER" pluginkit -e use -i com.vaultguard.finder
 
-# 3. Restart Finder to load it
+# Restart Finder to load it
 sudo -u "$CONSOLE_USER" killall Finder || true
+sleep 1
 
-# 4. Open the main app so it initializes the App Group before user tries context menu
 sudo -u "$CONSOLE_USER" open "$APP_PATH"
 
 exit 0
 EOF
+chmod +x "$WORK/scripts/postinstall"
 
-chmod +x "$PKG_SCRIPTS/postinstall"
-
-echo "Building PKG..."
-rm -f VaultGuard.pkg
-pkgbuild --root "$PKG_ROOT" \
-         --scripts "$PKG_SCRIPTS" \
+# Not relocatable: Installer must not "update" a stray copy elsewhere, postinstall expects /Applications
+pkgbuild --analyze --root "$WORK/root" "$WORK/component.plist"
+plutil -replace 0.BundleIsRelocatable -bool NO "$WORK/component.plist"
+pkgbuild --root "$WORK/root" \
+         --component-plist "$WORK/component.plist" \
+         --scripts "$WORK/scripts" \
          --identifier "com.vaultguard.installer" \
-         --version "1.0" \
+         --version "$VERSION" \
          --install-location "/Applications" \
-         VaultGuard.pkg -q
+         "$WORK/component.pkg"
+productbuild --synthesize --package "$WORK/component.pkg" "$WORK/distribution.xml"
+productbuild --distribution "$WORK/distribution.xml" --package-path "$WORK" VaultGuard.pkg
+shasum -a 256 VaultGuard.pkg >VaultGuard.pkg.sha256
 
-rm -rf "$PKG_ROOT" "$PKG_SCRIPTS"
-echo "✅ Created VaultGuard.pkg"
+echo "Created VaultGuard.pkg $VERSION and VaultGuard.pkg.sha256 (ad-hoc signed, not notarized)"

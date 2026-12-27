@@ -33,6 +33,7 @@ playground.xcworkspace
 build/
 *.dmg
 *.pkg
+*.pkg.sha256
 agents/*
 docs/*
 static/*

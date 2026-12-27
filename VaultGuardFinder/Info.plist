@@ -17,7 +17,7 @@
 	<key>CFBundleVersion</key>
 	<string>1</string>
 	<key>LSMinimumSystemVersion</key>
-	<string>14.0</string>
+	<string>13.0</string>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionAttributes</key>
@@ -27,9 +27,5 @@
 		<key>NSExtensionPrincipalClass</key>
 		<string>FinderSyncExtension</string>
 	</dict>
-	<key>com.apple.security.application-groups</key>
-	<array>
-		<string>group.com.vaultguard.shared</string>
-	</array>
 </dict>
 </plist>

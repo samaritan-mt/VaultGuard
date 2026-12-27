@@ -5,12 +5,13 @@
 	<!-- No App Sandbox: hdiutil requires IOKit/XPC device access that the sandbox blocks.
 	     VaultGuard is distributed outside the App Store so sandbox is not required. -->
 
-	<!-- Keychain access group shared with Finder extension -->
+	<!-- The two groups below are only for developer-signed builds; the ad-hoc signed download leaves them out.
+	     Keychain access group: lets macOS itself enforce Touch ID or password on the key -->
 	<key>keychain-access-groups</key>
 	<array>
 		<string>$(AppIdentifierPrefix)com.vaultguard</string>
 	</array>
-	<!-- App Group for file-based IPC and shared UserDefaults with Finder extension -->
+	<!-- App Group: read once, to migrate vaults and settings saved by older versions -->
 	<key>com.apple.security.application-groups</key>
 	<array>
 		<string>group.com.vaultguard.shared</string>

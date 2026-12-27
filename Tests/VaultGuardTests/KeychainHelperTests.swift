@@ -1,41 +1,40 @@
 import XCTest
+import LocalAuthentication
 @testable import VaultGuard
 
-/// These tests hit the real Keychain and require Touch ID or device passcode at runtime.
-/// On CI (no secure enclave), biometric tests will be skipped.
-final class KeychainHelperTests: XCTestCase {
+final class KeychainHelperTests: VaultTestCase {
 
-    func testPassphraseGenerationLength() {
-        let result = KeychainHelper.generatePassphrase()
-        switch result {
-        case .success(let bytes):
-            XCTAssertEqual(bytes.count, 128, "Hex-encoded passphrase should be 128 bytes (64 raw → 128 hex)")
-        case .failure(let e):
-            XCTFail("Passphrase generation failed: \(e)")
+    func testNewKeyHasTheDocumentedFormatAndSurvivesSloppyTyping() throws {
+        var seen = Set<String>()
+        for _ in 0..<500 {
+            let bytes = try KeychainHelper.generatePassphrase().get()
+            let key = String(decoding: bytes, as: UTF8.self)
+            XCTAssertNotNil(key.range(of: "^([A-Z2-7]{4}-){7}[A-Z2-7]{4}$", options: .regularExpression), key)
+            XCTAssertTrue(seen.insert(key).inserted)
+            XCTAssertEqual(KeychainHelper.normalizeRecoveryKey(" " + key.lowercased().replacingOccurrences(of: "-", with: " ") + "\n"), bytes)
         }
+        XCTAssertEqual(Set(seen.joined()).count, 33, "all 32 letters and the dash are used")
     }
 
-    func testPassphraseIsHexASCII() {
-        guard case .success(let bytes) = KeychainHelper.generatePassphrase() else {
-            XCTFail(); return
+    func testStoreRetrieveDelete() throws {
+        let id = UUID()
+        func retrieve() -> Result<[UInt8], KeychainHelper.KeychainError> {
+            KeychainHelper.retrieve(for: id, context: LAContext(), reason: "test")
         }
-        let valid = CharacterSet(charactersIn: "0123456789abcdef")
-        let str = String(bytes: bytes, encoding: .ascii) ?? ""
-        XCTAssertTrue(str.unicodeScalars.allSatisfy { valid.contains($0) })
+        try KeychainHelper.store(passphrase: [1, 2, 3], for: id).get()
+        try KeychainHelper.store(passphrase: [4, 5], for: id).get()
+        XCTAssertEqual(try retrieve().get(), [4, 5])
+        XCTAssertFalse(KeychainHelper.isStored(for: UUID()))
+
+        try KeychainHelper.delete(for: id).get()
+        XCTAssertFalse(KeychainHelper.isStored(for: id))
+        guard case .failure(.notFound) = retrieve() else { return XCTFail("expected notFound") }
+        XCTAssertNoThrow(try KeychainHelper.delete(for: id).get(), "deleting twice is harmless")
     }
 
     func testSecureZeroErasesBuffer() {
-        var buf: [UInt8] = [1, 2, 3, 4, 5]
-        KeychainHelper.secureZero(&buf)
-        XCTAssertTrue(buf.allSatisfy { $0 == 0 })
-    }
-
-    func testDeleteNonExistentIsNoop() {
-        let id = UUID()
-        let result = KeychainHelper.delete(for: id)
-        switch result {
-        case .success: break  // expected
-        case .failure(let e): XCTFail("Unexpected error: \(e)")
-        }
+        var buffer: [UInt8] = [1, 2, 3]
+        KeychainHelper.secureZero(&buffer)
+        XCTAssertEqual(buffer, [0, 0, 0])
     }
 }

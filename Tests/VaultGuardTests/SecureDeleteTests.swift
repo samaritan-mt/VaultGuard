@@ -1,42 +1,33 @@
 import XCTest
 @testable import VaultGuard
 
-final class SecureDeleteTests: XCTestCase {
+final class SecureDeleteTests: VaultTestCase {
 
-    func testDeleteRemovesDirectory() throws {
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
-        let file = tmp.appendingPathComponent("secret.txt")
-        try "sensitive data".write(to: file, atomically: true, encoding: .utf8)
+    func testDeletesReadOnlyAndNestedItemsButNothingBehindALink() throws {
+        try file("outside/keep.txt", "keep")
+        try file("Docs/sub/a.txt", "secret")
+        chmod(dir + "/Docs/sub/a.txt", 0o400)
+        chmod(dir + "/Docs/sub", 0o500)
+        try fm.createSymbolicLink(atPath: dir + "/Docs/link", withDestinationPath: dir + "/outside")
 
-        XCTAssertTrue(FileManager.default.fileExists(atPath: tmp.path))
+        XCTAssertNoThrow(try SecureDelete.deleteDirectory(at: URL(fileURLWithPath: dir + "/Docs")).get())
 
-        let result = SecureDelete.deleteDirectory(at: tmp)
-        XCTAssertNoThrow(try result.get())
-        XCTAssertFalse(FileManager.default.fileExists(atPath: tmp.path))
+        XCTAssertEqual(try names(), ["outside"])
+        XCTAssertEqual(try text("outside/keep.txt"), "keep")
     }
 
-    func testOverwriteFile() throws {
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).txt")
-        let original = "original secret content"
-        try original.write(to: tmp, atomically: true, encoding: .utf8)
-        defer { try? FileManager.default.removeItem(at: tmp) }
-
-        SecureDelete.overwriteFile(at: tmp)
-
-        let after = try String(contentsOf: tmp, encoding: .isoLatin1)
-        XCTAssertNotEqual(after, original, "File content should be overwritten")
+    func testOverwriteReplacesTheContents() throws {
+        let path = try file("a.txt", "original secret content")
+        SecureDelete.overwriteFile(at: URL(fileURLWithPath: path))
+        let after = try Data(contentsOf: URL(fileURLWithPath: path))
+        XCTAssertEqual(after.count, 23)
+        XCTAssertNotEqual(after, Data("original secret content".utf8))
     }
 
-    func testDeleteNestedStructure() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let sub = root.appendingPathComponent("sub")
-        try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
-        try "data1".write(to: root.appendingPathComponent("file1.txt"), atomically: true, encoding: .utf8)
-        try "data2".write(to: sub.appendingPathComponent("file2.txt"), atomically: true, encoding: .utf8)
-
-        let result = SecureDelete.deleteDirectory(at: root)
-        XCTAssertNoThrow(try result.get())
-        XCTAssertFalse(FileManager.default.fileExists(atPath: root.path))
+    func testOverwriteLeavesHardLinkedFilesAlone() throws {
+        let path = try file("a.txt", "shared")
+        try fm.linkItem(atPath: path, toPath: dir + "/b.txt")
+        SecureDelete.overwriteFile(at: URL(fileURLWithPath: path))
+        XCTAssertEqual(try text("b.txt"), "shared")
     }
 }

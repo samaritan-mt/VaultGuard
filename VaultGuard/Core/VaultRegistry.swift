@@ -1,15 +1,15 @@
 import Foundation
+import Security
 
 // MARK: - VaultEngineType
 
 enum VaultEngineType: String, Codable {
-    case sparsebundle   // hdiutil — good for < 10 GB, portable bundle
-    case apfsVolume     // diskutil apfs — best for >= 10 GB, no 2× disk penalty
+    case sparsebundle
 }
 
 // MARK: - VaultEntry
 
-/// Codable model stored in the shared App Group UserDefaults.
+/// Codable model stored in the app's UserDefaults.
 /// Does NOT store passphrases — those live exclusively in Keychain.
 struct VaultEntry: Identifiable, Codable, Equatable {
     let id: UUID
@@ -17,18 +17,13 @@ struct VaultEntry: Identifiable, Codable, Equatable {
     var name: String
     /// Engine used to create this vault.
     var engineType: VaultEngineType
-    /// Absolute path to the .vaultguard sparsebundle (sparsebundle engine only).
+    /// Absolute path to the .vaultguard sparsebundle.
     var bundlePath: String?
-    /// BSD device identifier of the APFS container the vault volume lives on (apfsVolume engine only).
-    var apfsContainerDevice: String?
-    /// UUID of the APFS volume (apfsVolume engine only).
-    var apfsVolumeUUID: String?
     /// Original folder path — restored as the mount point on unlock.
     var originalFolderPath: String
-    /// Current mount state. Persisted so the status bar reflects the last-known state across relaunches.
+    /// Last-known mount state; `VaultRegistry.load()` corrects it from what is really mounted.
     var state: VaultState
 
-    // Sparsebundle constructor
     init(
         id: UUID = UUID(),
         name: String,
@@ -40,24 +35,6 @@ struct VaultEntry: Identifiable, Codable, Equatable {
         self.name = name
         self.engineType = .sparsebundle
         self.bundlePath = bundlePath
-        self.originalFolderPath = originalFolderPath
-        self.state = state
-    }
-
-    // APFS volume constructor
-    init(
-        id: UUID = UUID(),
-        name: String,
-        apfsContainerDevice: String,
-        apfsVolumeUUID: String,
-        originalFolderPath: String,
-        state: VaultState = .locked
-    ) {
-        self.id = id
-        self.name = name
-        self.engineType = .apfsVolume
-        self.apfsContainerDevice = apfsContainerDevice
-        self.apfsVolumeUUID = apfsVolumeUUID
         self.originalFolderPath = originalFolderPath
         self.state = state
     }
@@ -76,15 +53,23 @@ extension Notification.Name {
 
 // MARK: - VaultRegistry
 
-/// Thread-safe vault list stored in the App Group shared UserDefaults.
+/// Thread-safe vault list stored in AppDefaults.
 final class VaultRegistry {
     static let shared = VaultRegistry()
 
     private let queue = DispatchQueue(label: "com.vaultguard.registry", attributes: .concurrent)
     private var _vaults: [VaultEntry] = []
+    private var unreadable = false
+    /// Entries this version cannot decode, kept as they are and written back on every save.
+    private var foreignEntries: [Any] = []
 
     var vaults: [VaultEntry] {
         queue.sync { _vaults }
+    }
+
+    /// False when a stored vault list exists but is not a list at all. Nothing is saved then, so it survives.
+    var isReadable: Bool {
+        queue.sync { !unreadable }
     }
 
     private init() {}
@@ -92,41 +77,77 @@ final class VaultRegistry {
     // MARK: - Persistence
 
     func load() {
-        guard let data = AppGroupDefaults.suite?.data(forKey: "vaultRegistry"),
-              let decoded = try? JSONDecoder().decode([VaultEntry].self, from: data) else { return }
-        queue.async(flags: .barrier) { self._vaults = decoded }
+        queue.sync(flags: .barrier) {
+            guard let stored = AppDefaults.store.object(forKey: "vaultRegistry") else {
+                unreadable = false
+                foreignEntries = []
+                _vaults = []
+                return
+            }
+            guard let data = stored as? Data,
+                  let raw = try? JSONSerialization.jsonObject(with: data) as? [Any] else {
+                unreadable = true
+                return
+            }
+            var decoded: [VaultEntry] = []
+            foreignEntries = []
+            for entry in raw {
+                // Wrapped in an array, because JSONSerialization rejects bare values.
+                if let data = try? JSONSerialization.data(withJSONObject: [entry]),
+                   let vault = try? JSONDecoder().decode([VaultEntry].self, from: data) {
+                    decoded += vault
+                } else {
+                    foreignEntries.append(entry)
+                }
+            }
+            for i in decoded.indices {
+                decoded[i].state = SparsebundleEngine.isMountPoint(decoded[i].originalFolderPath) ? .unlocked : .locked
+            }
+            unreadable = false
+            _vaults = decoded
+        }
     }
 
-    private func save() {
-        guard let data = try? JSONEncoder().encode(_vaults) else { return }
-        AppGroupDefaults.suite?.set(data, forKey: "vaultRegistry")
+    private func save() -> Bool {
+        guard !unreadable, let encoded = try? JSONEncoder().encode(_vaults),
+              let known = try? JSONSerialization.jsonObject(with: encoded) as? [Any],
+              let data = try? JSONSerialization.data(withJSONObject: known + foreignEntries) else { return false }
+        AppDefaults.store.set(data, forKey: "vaultRegistry")
+        AppDefaults.store.synchronize()
         DispatchQueue.main.async {
             NotificationCenter.default.post(name: .vaultRegistryDidChange, object: nil)
         }
+        return AppDefaults.store.data(forKey: "vaultRegistry") == data
     }
 
     // MARK: - CRUD
 
-    func register(_ vault: VaultEntry) {
-        queue.async(flags: .barrier) {
-            guard !self._vaults.contains(where: { $0.id == vault.id }) else { return }
-            self._vaults.append(vault)
-            self.save()
+    /// Returns only once the entry is saved; false means it could not be, and it is not kept in memory either.
+    @discardableResult
+    func register(_ vault: VaultEntry) -> Bool {
+        queue.sync(flags: .barrier) {
+            guard !_vaults.contains(where: { $0.id == vault.id }) else { return true }
+            _vaults.append(vault)
+            guard save() else {
+                _vaults.removeLast()
+                return false
+            }
+            return true
         }
     }
 
     func remove(id: UUID) {
-        queue.async(flags: .barrier) {
+        queue.sync(flags: .barrier) {
             self._vaults.removeAll { $0.id == id }
-            self.save()
+            _ = self.save()
         }
     }
 
     func update(id: UUID, state: VaultState) {
-        queue.async(flags: .barrier) {
+        queue.sync(flags: .barrier) {
             guard let idx = self._vaults.firstIndex(where: { $0.id == id }) else { return }
             self._vaults[idx].state = state
-            self.save()
+            _ = self.save()
         }
     }
 
@@ -140,15 +161,42 @@ final class VaultRegistry {
             _vaults.first {
                 $0.bundlePath == path ||
                 $0.originalFolderPath == path ||
-                path.hasPrefix($0.bundlePath ?? "____")
+                path.hasPrefix(($0.bundlePath ?? "____") + "/")
             }
         }
     }
 }
 
-// MARK: - AppGroupDefaults
+// MARK: - AppDefaults
 
-enum AppGroupDefaults {
-    static let groupID = "group.com.vaultguard.shared"
-    static var suite: UserDefaults? { UserDefaults(suiteName: groupID) }
+enum AppDefaults {
+    static let store = UserDefaults.standard
+    private static let settings: [String: Any] = [
+        "autoLockInterval": 15,
+        "autoLockOnSleep": true,
+        "autoLockOnScreenSaver": true,
+        "showNotifications": true
+    ]
+
+    static func registerDefaults() {
+        store.register(defaults: settings)
+    }
+
+    /// Copies the vault list and settings of versions that kept them in the App Group. The old data stays.
+    static func migrateFromAppGroup() {
+        let group = "group.com.vaultguard.shared"
+        // Touching the group container without the entitlement would make macOS show a privacy prompt.
+        guard store.object(forKey: "vaultRegistry") == nil,
+              let task = SecTaskCreateFromSelf(nil),
+              let groups = SecTaskCopyValueForEntitlement(
+                  task, "com.apple.security.application-groups" as CFString, nil) as? [String],
+              groups.contains(group) else { return }
+        // UserDefaults would also answer with the registered defaults; only saved values count here.
+        func saved(_ key: String, in domain: CFString) -> CFPropertyList? {
+            CFPreferencesCopyValue(key as CFString, domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+        }
+        for key in ["vaultRegistry"] + settings.keys where saved(key, in: kCFPreferencesCurrentApplication) == nil {
+            if let value = saved(key, in: group as CFString) { store.set(value, forKey: key) }
+        }
+    }
 }

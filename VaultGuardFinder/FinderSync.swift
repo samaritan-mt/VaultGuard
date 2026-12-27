@@ -12,26 +12,6 @@ private func dbg(_ msg: @autoclosure () -> String) {
 #endif
 }
 
-// Write a timestamped line to the shared App Group container so we can read it
-// even in sandboxed Release builds where os_log is filtered.
-private func fileLog(_ msg: String) {
-#if DEBUG
-    // Debug-only: writes to extension_debug.log in the App Group container.
-    // Excluded from release builds to prevent a plaintext ledger of user paths (audit finding 3.3).
-    let line = "\(Date()): \(msg)\n"
-    if let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.vaultguard.shared") {
-        let url = dir.appendingPathComponent("extension_debug.log")
-        if let handle = try? FileHandle(forWritingTo: url) {
-            handle.seekToEndOfFile()
-            handle.write(Data(line.utf8))
-            handle.closeFile()
-        } else {
-            try? line.write(to: url, atomically: false, encoding: .utf8)
-        }
-    }
-#endif
-}
-
 @objc(FinderSyncExtension)
 final class FinderSyncExtension: FIFinderSync {
 
@@ -47,7 +27,6 @@ final class FinderSyncExtension: FIFinderSync {
 
         os_log(.info, log: log, "=== FinderSyncExtension init — PID %d ===", ProcessInfo.processInfo.processIdentifier)
         NSLog("VaultGuardFinder: init called, PID=%d", ProcessInfo.processInfo.processIdentifier)
-        fileLog("init PID=\(ProcessInfo.processInfo.processIdentifier) bundle=\(Bundle.main.bundlePath)")
         dbg("Bundle: \(Bundle.main.bundlePath)")
         dbg("Container: \(FileManager.default.currentDirectoryPath)")
 
@@ -57,31 +36,19 @@ final class FinderSyncExtension: FIFinderSync {
         // home directory. NSUserName() returns the short login name and is NOT redirected,
         // so constructing the path directly is the only reliable approach.
         let home = URL(fileURLWithPath: "/Users/\(NSUserName())")
-        var watched: Set<URL> = [home]
+        let watched: Set<URL> = [home]
         dbg("Home dir: \(home.path)")
-
-        // Also watch any custom paths the user added in Settings.
-        let suite = AppGroupDefaults.suite
-        dbg("AppGroup suite available: \(suite != nil)")
-        if let custom = suite?.stringArray(forKey: "watchedPaths"), !custom.isEmpty {
-            watched.formUnion(custom.compactMap { URL(fileURLWithPath: $0) })
-            dbg("Added \(custom.count) custom watched paths: \(custom.joined(separator: ", "))")
-        }
 
         dbg("Setting directoryURLs to \(watched.count) paths: \(watched.map(\.path).joined(separator: ", "))")
         FIFinderSyncController.default().directoryURLs = watched
 
         let confirmedURLs = FIFinderSyncController.default().directoryURLs ?? []
-        let watchedPaths = watched.map(\.path).joined(separator: ", ")
-        let confirmedPaths = confirmedURLs.map(\.path).joined(separator: ", ")
-        fileLog("home=\(home.path) watched=[\(watchedPaths)] confirmed=[\(confirmedPaths)]")
 
         os_log(.info, log: log,
                "FinderSync ready — watching %d paths (confirmed %d), home=%{public}@",
                watched.count, confirmedURLs.count, home.path)
 
         if confirmedURLs.isEmpty {
-            fileLog("ERROR: directoryURLs is EMPTY after assignment")
             os_log(.error, log: log, "directoryURLs is EMPTY after assignment — Finder will not route events to this extension")
         }
     }
@@ -108,7 +75,6 @@ final class FinderSyncExtension: FIFinderSync {
         pendingMultiPaths.removeAll()
         nextTag = 0
 
-        fileLog("menu(for:) menuKind=\(menuKind.rawValue)")
         dbg("menu(for:) called — menuKind=\(menuKind.rawValue)")
 
         // Only add items for right-click on items or the folder background.
@@ -133,18 +99,6 @@ final class FinderSyncExtension: FIFinderSync {
 
         guard let url else {
             os_log(.error, log: log, "menu(for:) — both targetedURL and selectedItemURLs are nil, returning empty menu")
-            return menu
-        }
-
-        // Check if the main app is running.
-        let appRunning = IPCClient.isMainAppRunning()
-        dbg("isMainAppRunning=\(appRunning)")
-        guard appRunning else {
-            os_log(.info, log: log, "Main app not running — offering 'Start VaultGuard'")
-            let item = NSMenuItem(title: "Start VaultGuard…",
-                                  action: #selector(openMainApp), keyEquivalent: "")
-            item.target = self
-            menu.addItem(item)
             return menu
         }
 
@@ -197,8 +151,7 @@ final class FinderSyncExtension: FIFinderSync {
             return
         }
         os_log(.info, log: log, "Lock requested: %{private}@", path)
-        fileLog("lockVault path=\(path)")
-        IPCClient.lockVault(path: path)
+        send("lock", [path])
     }
 
     @objc private func unlockVault(_ sender: NSMenuItem) {
@@ -207,8 +160,7 @@ final class FinderSyncExtension: FIFinderSync {
             return
         }
         os_log(.info, log: log, "Unlock requested: %{private}@", path)
-        fileLog("unlockVault path=\(path)")
-        IPCClient.unlockVault(path: path)
+        send("restore", [path])
     }
 
     @objc private func lockVaultMulti(_ sender: NSMenuItem) {
@@ -217,17 +169,19 @@ final class FinderSyncExtension: FIFinderSync {
             return
         }
         os_log(.info, log: log, "Lock %d items requested", paths.count)
-        fileLog("lockVaultMulti count=\(paths.count)")
-        IPCClient.lockVaults(paths: paths)
+        send("lock", paths)
     }
 
-    @objc private func openMainApp() {
-        let appURL = Bundle.main.bundleURL
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        os_log(.info, log: log, "Opening main app at: %{public}@", appURL.path)
-        NSWorkspace.shared.open(appURL)
+    /// macOS launches VaultGuard if it is not running.
+    private func send(_ action: String, _ paths: [String]) {
+        var parts = URLComponents()
+        parts.scheme = "vaultguard"
+        parts.host = action
+        parts.queryItems = paths.map { URLQueryItem(name: "path", value: $0) }
+        guard let url = parts.url, NSWorkspace.shared.open(url) else {
+            os_log(.error, log: log, "Could not send the %{public}@ request to VaultGuard", action)
+            return
+        }
     }
 
     // MARK: - Helper

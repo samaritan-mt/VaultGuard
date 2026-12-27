@@ -2,16 +2,16 @@ import SwiftUI
 import ServiceManagement
 
 struct SettingsView: View {
-    @AppStorage("autoLockInterval", store: AppGroupDefaults.suite)
+    @AppStorage("autoLockInterval", store: AppDefaults.store)
     private var autoLockInterval: Int = 15
 
-    @AppStorage("autoLockOnSleep", store: AppGroupDefaults.suite)
+    @AppStorage("autoLockOnSleep", store: AppDefaults.store)
     private var autoLockOnSleep: Bool = true
 
-    @AppStorage("autoLockOnScreenSaver", store: AppGroupDefaults.suite)
+    @AppStorage("autoLockOnScreenSaver", store: AppDefaults.store)
     private var autoLockOnScreenSaver: Bool = true
 
-    @AppStorage("showNotifications", store: AppGroupDefaults.suite)
+    @AppStorage("showNotifications", store: AppDefaults.store)
     private var showNotifications: Bool = true
 
     @State private var launchAtLogin: Bool = false
@@ -30,12 +30,10 @@ struct SettingsView: View {
             securityTab
                 .tabItem { Label("Security", systemImage: "shield.fill") }
         }
-        .frame(width: 420, height: 320)
+        .frame(width: 420, height: 380)
         .onAppear {
             vaults = VaultRegistry.shared.vaults
-            if #available(macOS 13.0, *) {
-                launchAtLogin = SMAppService.mainApp.status == .enabled
-            }
+            launchAtLogin = SMAppService.mainApp.status == .enabled
         }
     }
 
@@ -49,9 +47,9 @@ struct SettingsView: View {
                         Text(labelForInterval(i)).tag(i)
                     }
                 }
-                .onChange(of: autoLockInterval) {
+                .onChange(of: autoLockInterval, perform: { _ in
                     AutoLockDaemon.shared.resetTimer()
-                }
+                })
 
                 Toggle("Lock on sleep / screen lock", isOn: $autoLockOnSleep)
                 Toggle("Lock on screen saver", isOn: $autoLockOnScreenSaver)
@@ -59,24 +57,25 @@ struct SettingsView: View {
 
             Section("Notifications") {
                 Toggle("Show notification on lock/unlock", isOn: $showNotifications)
+                    .onChange(of: showNotifications, perform: { _ in
+                        AppDelegate.requestNotificationPermissionIfEnabled()
+                    })
             }
 
             Section("Login") {
                 Toggle("Launch at login", isOn: $launchAtLogin)
-                    .onChange(of: launchAtLogin) { _, enabled in
-                        if #available(macOS 13.0, *) {
-                            do {
-                                if enabled {
-                                    try SMAppService.mainApp.register()
-                                } else {
-                                    try SMAppService.mainApp.unregister()
-                                }
-                            } catch {
-                                // Silently revert if SMAppService fails
-                                launchAtLogin = !enabled
+                    .onChange(of: launchAtLogin, perform: { enabled in
+                        do {
+                            if enabled {
+                                try SMAppService.mainApp.register()
+                            } else {
+                                try SMAppService.mainApp.unregister()
                             }
+                        } catch {
+                            // Silently revert if SMAppService fails
+                            launchAtLogin = !enabled
                         }
-                    }
+                    })
             }
         }
         .padding()
@@ -115,10 +114,13 @@ struct SettingsView: View {
     private var securityTab: some View {
         Form {
             Section("Encryption") {
-                LabeledContent("Algorithm:", value: "AES-256 (APFS sparsebundle)")
-                LabeledContent("Key storage:", value: "Keychain + Secure Enclave (biometryCurrentSet)")
-                LabeledContent("Auth:", value: "Touch ID — no password fallback")
+                LabeledContent("Algorithm:", value: "AES-256 (encrypted disk image)")
+                LabeledContent("Key storage:", value: "This Mac's Keychain")
+                LabeledContent("Auth:", value: "Touch ID or Mac password, asked by VaultGuard")
                 LabeledContent("Network:", value: "None — fully offline")
+                Text("In the free download, macOS itself does not enforce the Touch ID or password check on the key; VaultGuard does.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             Section("Full Disk Access") {
@@ -154,9 +156,9 @@ struct SettingsView: View {
 
     private func toggle(vault: VaultEntry) {
         if vault.state == .unlocked {
-            VaultManager.shared.lock(vault: vault) { _ in }
+            VaultActions.lock([vault])
         } else {
-            VaultManager.shared.unlock(vault: vault) { _ in }
+            VaultActions.unlock(vault)
         }
     }
 }
